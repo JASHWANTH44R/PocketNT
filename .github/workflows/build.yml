@@ -32,11 +32,12 @@ jobs:
         env:
           HAS_SECRET: ${{ secrets.KALIBOX_KEYSTORE_BASE64 != '' }}
         run: echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
-      - name: Cache debug keystore (for consistent in-place updates)
+      - name: Cache signing keystore (for consistent in-place updates)
         if: ${{ steps.signcfg.outputs.has_secret != 'true' }}
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
+          # Keep cache key unchanged so updates stay signed with the same cert as 0.1.3.
           key: kalibox-debug-keystore-v1
       - name: Restore signing keystore from secret (if configured)
         if: ${{ steps.signcfg.outputs.has_secret == 'true' }}
@@ -50,9 +51,18 @@ jobs:
           echo "KALIBOX_KS_PASS=${KS_PASS:-android}" >> "$GITHUB_ENV"
       - name: Build native ARM64 binaries (PRoot, extractor, PTY)
         run: ./scripts/build_native.sh
-      - name: Build debug APK
-        run: ./scripts/build_apk.sh
+      - name: Build release APK
+        env:
+          KALIBOX_RELEASE: "1"
+        run: |
+          ./scripts/build_apk.sh
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          if "$BT/aapt2" dump badging build-apk/KaliBox.apk | grep -q application-debuggable; then
+            echo "ERROR: APK is still debuggable!" >&2
+            exit 1
+          fi
+          cp build-apk/KaliBox.apk build-apk/KaliBox-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KaliBox-debug
-          path: build-apk/KaliBox.apk
+          name: KaliBox-release
+          path: build-apk/KaliBox-release.apk
