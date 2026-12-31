@@ -175,9 +175,35 @@ echo "[native] building libkalibox_pty.so"
   -Wl,-z,noexecstack,-z,max-page-size=16384 \
   -o "$OUT/libkalibox_pty.so"
 
+# 7. libkalibox_term.so (C++20 VT100/ANSI/xterm-256color terminal engine)
+CXX="$TOOLCHAIN/bin/aarch64-linux-android${API}-clang++"
+echo "[native] building libkalibox_term.so (C++20)"
+"$CXX" -std=c++20 -O2 -fPIC -shared -Wall -Wextra -Werror \
+  -static-libstdc++ \
+  "$ROOT/native/kalibox_term.cpp" \
+  "$ROOT/native/kalibox_term_jni.cpp" \
+  -Wl,-z,noexecstack,-z,max-page-size=16384 \
+  -o "$OUT/libkalibox_term.so"
+
+# 8. libkalibox_vnc.so (Rust RFB 3.8 client engine + C JNI bridge)
+echo "[native] building libkalibox_vnc.so (Rust)"
+command -v cargo >/dev/null 2>&1 || { echo "cargo/rustc not found." >&2; exit 1; }
+rustup target list --installed | grep -qx 'aarch64-linux-android' || rustup target add aarch64-linux-android
+CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC" \
+  cargo build --manifest-path "$ROOT/native/kalibox_vnc/Cargo.toml" \
+  --release --target aarch64-linux-android
+VNC_LIB="$ROOT/native/kalibox_vnc/target/aarch64-linux-android/release/libkalibox_vnc.a"
+"$CC" -O2 -fPIC -shared -Wall -Wextra -Werror \
+  "$ROOT/native/kalibox_vnc_jni.c" \
+  "$VNC_LIB" \
+  -lz -llog -ldl -lm \
+  -Wl,--gc-sections,-z,noexecstack,-z,max-page-size=16384 \
+  -o "$OUT/libkalibox_vnc.so"
+
 # Strip debug symbols & verify 16 KB ELF LOAD alignment on every produced binary
-for so in libproot.so libproot-loader.so libkaliextract.so libkalibox_pty.so; do
+for so in libproot.so libproot-loader.so libkaliextract.so libkalibox_pty.so libkalibox_term.so libkalibox_vnc.so; do
   "$STRIP" --strip-debug "$OUT/$so"
   echo "[native] built $OUT/$so ($(du -h "$OUT/$so" | cut -f1))"
   "$READELF" -lW "$OUT/$so" | grep 'LOAD'
+  "$READELF" -dW "$OUT/$so" | grep 'NEEDED' || true
 done

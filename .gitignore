@@ -26,4 +26,6 @@ build-apk/
 *.p12
 __pycache__/
 *.pyc
+native/*/target/
+native/*/Cargo.lock
 

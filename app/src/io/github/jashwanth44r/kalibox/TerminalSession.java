@@ -159,6 +159,11 @@ final class TerminalSession {
         closeQuietly();
     }
 
+    void destroy() {
+        stop();
+        buffer.close();
+    }
+
     private void readLoop(FileInputStream in) {
         byte[] buf = new byte[16384];
         try {

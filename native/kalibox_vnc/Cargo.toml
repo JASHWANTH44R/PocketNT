@@ -1,0 +1,12 @@
+[package]
+name = "kalibox_vnc"
+version = "0.1.6"
+edition = "2021"
+
+[lib]
+name = "kalibox_vnc"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = 2
+panic = "abort"

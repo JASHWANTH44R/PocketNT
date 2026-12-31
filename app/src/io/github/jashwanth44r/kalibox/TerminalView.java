@@ -471,6 +471,20 @@ final class TerminalView extends View {
         if (keyRow != null) keyRow.clearLatched();
     }
 
+    private char[] rowCh = new char[0];
+    private int[] rowFg = new int[0];
+    private int[] rowBg = new int[0];
+    private byte[] rowAttr = new byte[0];
+
+    private void ensureRowScratch(int cols) {
+        if (rowCh.length < cols) {
+            rowCh = new char[cols];
+            rowFg = new int[cols];
+            rowBg = new int[cols];
+            rowAttr = new byte[cols];
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(TerminalBuffer.DEFAULT_BG);
@@ -478,6 +492,8 @@ final class TerminalView extends View {
         TerminalBuffer buf = session.buffer;
         int rows = buf.getRows();
         int cols = buf.getCols();
+        if (rows <= 0 || cols <= 0) return;
+        ensureRowScratch(cols);
         int curR = buf.getCursorRow();
         int curC = buf.getCursorCol();
         boolean showCursor = buf.isCursorVisible() && scrollLines == 0 && cursorBlinkOn;
@@ -485,63 +501,61 @@ final class TerminalView extends View {
         float left = getPaddingLeft();
         float top = getPaddingTop();
 
-        synchronized (buf) {
-            for (int r = 0; r < rows; r++) {
-                TerminalBuffer.Row row = buf.getLine(scrollLines, r);
-                if (row == null) continue;
-                float yTop = top + r * lineHeight;
-                float yBase = yTop + baselineOffset;
+        for (int r = 0; r < rows; r++) {
+            int n = buf.readLine(scrollLines, r, rowCh, rowFg, rowBg, rowAttr);
+            if (n <= 0) continue;
+            float yTop = top + r * lineHeight;
+            float yBase = yTop + baselineOffset;
 
-                int c = 0;
-                while (c < cols && c < row.ch.length) {
-                    int attr = row.attr[c] & 0xFF;
-                    boolean inv = (attr & TerminalBuffer.ATTR_INVERSE) != 0;
-                    int fg = inv ? row.bg[c] : row.fg[c];
-                    int bg = inv ? row.fg[c] : row.bg[c];
-                    if ((attr & TerminalBuffer.ATTR_DIM) != 0) {
-                        fg = (fg & 0x00FFFFFF) | 0xAA000000;
-                    }
-                    int runEnd = c + 1;
-                    while (runEnd < cols && runEnd < row.ch.length
-                            && row.fg[runEnd] == row.fg[c]
-                            && row.bg[runEnd] == row.bg[c]
-                            && (row.attr[runEnd] & 0xFF) == attr) {
-                        runEnd++;
-                    }
-                    float x0 = left + c * charWidth;
-                    float x1 = left + runEnd * charWidth;
-                    if (bg != TerminalBuffer.DEFAULT_BG) {
-                        bgPaint.setColor(bg);
-                        canvas.drawRect(x0, yTop, x1, yTop + lineHeight, bgPaint);
-                    }
-                    textPaint.setColor(fg);
-                    textPaint.setFakeBoldText((attr & TerminalBuffer.ATTR_BOLD) != 0);
-                    textPaint.setTextSkewX((attr & TerminalBuffer.ATTR_ITALIC) != 0 ? -0.2f : 0f);
-                    canvas.drawText(row.ch, c, runEnd - c, x0, yBase, textPaint);
-                    if ((attr & TerminalBuffer.ATTR_UNDERLINE) != 0) {
-                        linePaint.setColor(fg);
-                        linePaint.setStrokeWidth(Math.max(1f, lineHeight / 16f));
-                        canvas.drawLine(x0, yBase + 2f, x1, yBase + 2f, linePaint);
-                    }
-                    if ((attr & TerminalBuffer.ATTR_STRIKE) != 0) {
-                        linePaint.setColor(fg);
-                        linePaint.setStrokeWidth(Math.max(1f, lineHeight / 16f));
-                        float mid = yTop + lineHeight * 0.52f;
-                        canvas.drawLine(x0, mid, x1, mid, linePaint);
-                    }
-                    c = runEnd;
+            int c = 0;
+            while (c < cols && c < n) {
+                int attr = rowAttr[c] & 0xFF;
+                boolean inv = (attr & TerminalBuffer.ATTR_INVERSE) != 0;
+                int fg = inv ? rowBg[c] : rowFg[c];
+                int bg = inv ? rowFg[c] : rowBg[c];
+                if ((attr & TerminalBuffer.ATTR_DIM) != 0) {
+                    fg = (fg & 0x00FFFFFF) | 0xAA000000;
                 }
+                int runEnd = c + 1;
+                while (runEnd < cols && runEnd < n
+                        && rowFg[runEnd] == rowFg[c]
+                        && rowBg[runEnd] == rowBg[c]
+                        && (rowAttr[runEnd] & 0xFF) == attr) {
+                    runEnd++;
+                }
+                float x0 = left + c * charWidth;
+                float x1 = left + runEnd * charWidth;
+                if (bg != TerminalBuffer.DEFAULT_BG) {
+                    bgPaint.setColor(bg);
+                    canvas.drawRect(x0, yTop, x1, yTop + lineHeight, bgPaint);
+                }
+                textPaint.setColor(fg);
+                textPaint.setFakeBoldText((attr & TerminalBuffer.ATTR_BOLD) != 0);
+                textPaint.setTextSkewX((attr & TerminalBuffer.ATTR_ITALIC) != 0 ? -0.2f : 0f);
+                canvas.drawText(rowCh, c, runEnd - c, x0, yBase, textPaint);
+                if ((attr & TerminalBuffer.ATTR_UNDERLINE) != 0) {
+                    linePaint.setColor(fg);
+                    linePaint.setStrokeWidth(Math.max(1f, lineHeight / 16f));
+                    canvas.drawLine(x0, yBase + 2f, x1, yBase + 2f, linePaint);
+                }
+                if ((attr & TerminalBuffer.ATTR_STRIKE) != 0) {
+                    linePaint.setColor(fg);
+                    linePaint.setStrokeWidth(Math.max(1f, lineHeight / 16f));
+                    float mid = yTop + lineHeight * 0.52f;
+                    canvas.drawLine(x0, mid, x1, mid, linePaint);
+                }
+                c = runEnd;
+            }
 
-                if (showCursor && r == curR && curC >= 0 && curC < cols) {
-                    float cx0 = left + curC * charWidth;
-                    bgPaint.setColor(0xCC22D3EE);
-                    canvas.drawRect(cx0, yTop, cx0 + charWidth, yTop + lineHeight, bgPaint);
-                    if (curC < row.ch.length) {
-                        textPaint.setColor(TerminalBuffer.DEFAULT_BG);
-                        textPaint.setFakeBoldText(false);
-                        textPaint.setTextSkewX(0f);
-                        canvas.drawText(row.ch, curC, 1, cx0, yBase, textPaint);
-                    }
+            if (showCursor && r == curR && curC >= 0 && curC < cols) {
+                float cx0 = left + curC * charWidth;
+                bgPaint.setColor(0xCC22D3EE);
+                canvas.drawRect(cx0, yTop, cx0 + charWidth, yTop + lineHeight, bgPaint);
+                if (curC < n) {
+                    textPaint.setColor(TerminalBuffer.DEFAULT_BG);
+                    textPaint.setFakeBoldText(false);
+                    textPaint.setTextSkewX(0f);
+                    canvas.drawText(rowCh, curC, 1, cx0, yBase, textPaint);
                 }
             }
         }

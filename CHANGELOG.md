@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Rewrote `VncClient` RFB 3.8 engine in memory-safe **Rust** (`native/kalibox_vnc/`, zero external crates, linked with system `zlib` and a thin ABI-safe C JNI bridge `native/kalibox_vnc_jni.c` into `libkalibox_vnc.so`).
+- Rewrote `TerminalBuffer` VT100/ANSI/xterm-256color/truecolor engine in **C++20** (`native/kalibox_term.cpp` + `native/kalibox_term_jni.cpp` -> `libkalibox_term.so`, statically linked `libc++`) with `std::deque` O(1) scrollback random access, reusable row scratch buffers in `TerminalView`, and UTF-16 `NewString` safety for emojis/supplementary planes.
+- Added host unit tests for both the Rust VNC engine and C++20 terminal engine in `.github/workflows/build.yml`.
+- Updated CI to build and verify a non-debuggable `KaliBox-release.apk` (`KALIBOX_RELEASE=1`) using the cached signing keystore for in-place updates.
+
 ## 0.1.5
 
 - Fixed black XFCE desktop / missing icons & panel under PRoot: `kalibox-desktop` now starts `Xtigervnc` with `-extension MIT-SHM`, disables `xfwm4` compositing (`use_compositing=false`, `vblank_mode=off`), clears stale session cache, ensures D-Bus `machine-id` and `gdk-pixbuf` loader cache exist, sets `GDK_BACKEND=x11`, `QT_X11_NO_MITSHM=1`, `LIBGL_ALWAYS_SOFTWARE=1`, and logs `startxfce4` output to `/tmp/kalibox-xstartup.log`.

@@ -80,7 +80,7 @@ final class SessionManager {
     synchronized void close(Context ctx, TerminalSession s) {
         int idx = sessions.indexOf(s);
         if (idx < 0) return;
-        s.stop();
+        s.destroy();
         sessions.remove(idx);
         if (activeIndex >= sessions.size()) activeIndex = Math.max(0, sessions.size() - 1);
         if (sessions.isEmpty() && !hasDesktopProcess()) stopService(ctx);
@@ -89,7 +89,7 @@ final class SessionManager {
 
     synchronized void stopAll(Context ctx) {
         stopDesktopProcess();
-        for (TerminalSession s : sessions) s.stop();
+        for (TerminalSession s : sessions) s.destroy();
         sessions.clear();
         activeIndex = 0;
         stopService(ctx);

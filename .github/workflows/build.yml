@@ -21,12 +21,19 @@ jobs:
           python3 scripts/check_tree.py
           for f in scripts/*.sh; do bash -n "$f" || exit 1; done
           python3 -m compileall -q scripts
-      - name: Install Android NDK and build-tools
+      - name: Install Android NDK, build-tools, and Rust ARM64 target
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq cmake unzip zip
+          sudo apt-get update -q && sudo apt-get install -yq cmake unzip zip zlib1g-dev
+          rustup target add aarch64-linux-android
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "ndk;29.0.14206865" "build-tools;35.0.0" "platforms;android-36" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Run native Rust and C++20 unit tests
+        run: |
+          cargo test --manifest-path native/kalibox_vnc/Cargo.toml
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror native/kalibox_term.cpp native/test_kalibox_term.cpp -o /tmp/test_kalibox_term
+          /tmp/test_kalibox_term
+          rm -f /tmp/test_kalibox_term
       - name: Check signing secret
         id: signcfg
         env:
@@ -49,7 +56,7 @@ jobs:
           echo "$KS_B64" | base64 -d > ~/.android/kalibox-ci.jks
           echo "KALIBOX_KEYSTORE=$HOME/.android/kalibox-ci.jks" >> "$GITHUB_ENV"
           echo "KALIBOX_KS_PASS=${KS_PASS:-android}" >> "$GITHUB_ENV"
-      - name: Build native ARM64 binaries (PRoot, extractor, PTY)
+      - name: Build native ARM64 binaries (PRoot, extractor, PTY, C++20 term, Rust VNC)
         run: ./scripts/build_native.sh
       - name: Build release APK
         env:

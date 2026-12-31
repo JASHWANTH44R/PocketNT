@@ -13,7 +13,8 @@ JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 
 NATIVE_OUT="$ROOT/build/android-arm64"
 if [[ ! -f "$NATIVE_OUT/libproot.so" || ! -f "$NATIVE_OUT/libproot-loader.so" || \
-      ! -f "$NATIVE_OUT/libkaliextract.so" || ! -f "$NATIVE_OUT/libkalibox_pty.so" ]]; then
+      ! -f "$NATIVE_OUT/libkaliextract.so" || ! -f "$NATIVE_OUT/libkalibox_pty.so" || \
+      ! -f "$NATIVE_OUT/libkalibox_term.so" || ! -f "$NATIVE_OUT/libkalibox_vnc.so" ]]; then
   "$ROOT/scripts/build_native.sh"
 fi
 
@@ -46,6 +47,8 @@ cp "$NATIVE_OUT"/libproot.so \
    "$NATIVE_OUT"/libproot-loader.so \
    "$NATIVE_OUT"/libkaliextract.so \
    "$NATIVE_OUT"/libkalibox_pty.so \
+   "$NATIVE_OUT"/libkalibox_term.so \
+   "$NATIVE_OUT"/libkalibox_vnc.so \
    "$OUT/apk/lib/arm64-v8a/"
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
