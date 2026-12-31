@@ -37,6 +37,9 @@ public final class MainActivity extends Activity implements TerminalSession.List
             finish();
             return;
         }
+        try {
+            KaliEnv.installHelperScripts(this);
+        } catch (Throwable ignored) { }
         requestNotificationsIfNeeded();
         buildUi();
         handleIntent(getIntent());

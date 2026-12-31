@@ -150,6 +150,9 @@ public final class DesktopActivity extends Activity implements VncClient.Listene
     private void ensureDesktopAndConnect() {
         statusBanner.setText(R.string.desktop_starting);
         new Thread(() -> {
+            try {
+                KaliEnv.installHelperScripts(this);
+            } catch (Throwable ignored) { }
             StringBuilder startupLog = new StringBuilder();
             if (!isPortOpen(VNC_HOST, VNC_PORT)) {
                 SessionManager.startService(this);

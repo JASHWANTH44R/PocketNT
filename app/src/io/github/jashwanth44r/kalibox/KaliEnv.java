@@ -214,6 +214,7 @@ final class KaliEnv {
         env.add("LC_ALL=C.UTF-8");
         env.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
         env.add("TMPDIR=/tmp");
+        env.add("XDG_CONFIG_HOME=" + home + "/.config");
         env.add("XDG_RUNTIME_DIR=/tmp/runtime-" + ("kali".equals(user) ? "1000" : "0"));
         env.add("PULSE_SERVER=127.0.0.1:4713");
         env.add("MOZ_FAKE_NO_SANDBOX=1");
@@ -238,7 +239,7 @@ final class KaliEnv {
         File root = rootfsDir(ctx);
         String[] dirs = {
                 "dev", "dev/pts", "dev/shm", "proc", "sys", "tmp",
-                "sdcard", "root", "root/.vnc", "etc", "etc/apt", "usr/local/bin"
+                "sdcard", "root", "root/.config/tigervnc", "etc", "etc/apt", "usr/local/bin"
         };
         for (String rel : dirs) {
             File d = new File(root, rel);
@@ -333,13 +334,14 @@ final class KaliEnv {
         writeFile(new File(fp, "vmstat"), "pgpgin 0\npgpgout 0\npswpin 0\npswpout 0\n", 0644);
     }
 
-    private static void installHelperScripts(Context ctx) throws IOException {
+    static void installHelperScripts(Context ctx) throws IOException {
         File bin = new File(rootfsDir(ctx), "usr/local/bin");
 
         writeFile(new File(bin, "kalibox-desktop"),
                 "#!/bin/sh\n"
                         + "set -e\n"
                         + "GEOM=\"${KALIBOX_GEOMETRY:-1280x720}\"\n"
+                        + "export XDG_CONFIG_HOME=\"${XDG_CONFIG_HOME:-$HOME/.config}\"\n"
                         + "FG=0\n"
                         + "PW=0\n"
                         + "for a in \"$@\"; do\n"
@@ -352,32 +354,64 @@ final class KaliEnv {
                         + "  echo '[KaliBox] XFCE or TigerVNC not installed. Run: kalibox-tools desktop'\n"
                         + "  exit 2\n"
                         + "fi\n"
-                        + "mkdir -p \"$HOME/.vnc\"\n"
-                        + "cat > \"$HOME/.vnc/xstartup\" <<'XEOF'\n"
+                        + "IS_TIGERVNC=0\n"
+                        + "if command -v Xtigervnc >/dev/null 2>&1 || command -v tigervncserver >/dev/null 2>&1; then\n"
+                        + "  IS_TIGERVNC=1\n"
+                        + "fi\n"
+                        + "if [ \"$IS_TIGERVNC\" = \"1\" ]; then\n"
+                        + "  CFG_DIR=\"$XDG_CONFIG_HOME/tigervnc\"\n"
+                        + "  mkdir -p \"$CFG_DIR\"\n"
+                        + "  if [ -d \"$HOME/.vnc\" ] && [ ! -L \"$HOME/.vnc\" ]; then\n"
+                        + "    for f in \"$HOME/.vnc\"/* \"$HOME/.vnc\"/.[!.]*; do\n"
+                        + "      [ -e \"$f\" ] || continue\n"
+                        + "      base=\"$(basename \"$f\")\"\n"
+                        + "      [ -e \"$CFG_DIR/$base\" ] || cp -a \"$f\" \"$CFG_DIR/$base\" 2>/dev/null || true\n"
+                        + "    done\n"
+                        + "    rm -rf \"$HOME/.vnc\"\n"
+                        + "  fi\n"
+                        + "  XSTART=\"-xstartup $CFG_DIR/xstartup\"\n"
+                        + "else\n"
+                        + "  CFG_DIR=\"$HOME/.vnc\"\n"
+                        + "  mkdir -p \"$CFG_DIR\"\n"
+                        + "  XSTART=\"\"\n"
+                        + "fi\n"
+                        + "cat > \"$CFG_DIR/xstartup\" <<'XEOF'\n"
                         + "#!/bin/sh\n"
                         + "unset SESSION_MANAGER\n"
                         + "unset DBUS_SESSION_BUS_ADDRESS\n"
                         + "export XDG_RUNTIME_DIR=/tmp/runtime-$(id -u)\n"
                         + "mkdir -p \"$XDG_RUNTIME_DIR\"\n"
                         + "chmod 700 \"$XDG_RUNTIME_DIR\"\n"
-                        + "exec dbus-launch --exit-with-session startxfce4\n"
+                        + "if command -v dbus-launch >/dev/null 2>&1; then\n"
+                        + "  exec dbus-launch --exit-with-session startxfce4\n"
+                        + "fi\n"
+                        + "exec startxfce4\n"
                         + "XEOF\n"
-                        + "chmod 755 \"$HOME/.vnc/xstartup\"\n"
+                        + "chmod 755 \"$CFG_DIR/xstartup\"\n"
                         + "vncserver -kill :1 >/dev/null 2>&1 || true\n"
                         + "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1\n"
                         + "EXTRA=\"\"\n"
                         + "[ \"$FG\" = \"1\" ] && EXTRA=\"-fg\"\n"
                         + "if [ \"$PW\" = \"1\" ]; then\n"
-                        + "  exec vncserver :1 $EXTRA -geometry \"$GEOM\" -depth 24 -localhost yes\n"
-                        + "else\n"
-                        + "  vncserver :1 $EXTRA -geometry \"$GEOM\" -depth 24 -localhost yes -SecurityTypes None --I-KNOW-THIS-IS-INSECURE \\\n"
-                        + "    || vncserver :1 $EXTRA -geometry \"$GEOM\" -depth 24 -localhost yes -SecurityTypes None\n"
+                        + "  exec vncserver :1 $EXTRA -geometry \"$GEOM\" -depth 24 -localhost yes $XSTART\n"
                         + "fi\n"
-                        + "echo '[KaliBox] Desktop running at 127.0.0.1:5901 ('\"$GEOM\"')'\n",
+                        + "ERR_FILE=\"/tmp/kalibox-vnc-err.$$\"\n"
+                        + "rm -f \"$ERR_FILE\"\n"
+                        + "set +e\n"
+                        + "vncserver :1 $EXTRA -geometry \"$GEOM\" -depth 24 -localhost yes -SecurityTypes None --I-KNOW-THIS-IS-INSECURE $XSTART 2>\"$ERR_FILE\"\n"
+                        + "RC=$?\n"
+                        + "if [ \"$RC\" -ne 0 ] && grep -qiE 'unknown option|unrecognized option|bad option' \"$ERR_FILE\"; then\n"
+                        + "  rm -f \"$ERR_FILE\"\n"
+                        + "  exec vncserver :1 $EXTRA -geometry \"$GEOM\" -depth 24 -localhost yes -SecurityTypes None $XSTART\n"
+                        + "fi\n"
+                        + "[ -s \"$ERR_FILE\" ] && cat \"$ERR_FILE\" >&2\n"
+                        + "rm -f \"$ERR_FILE\"\n"
+                        + "exit \"$RC\"\n",
                 0755);
 
         writeFile(new File(bin, "kalibox-desktop-stop"),
                 "#!/bin/sh\n"
+                        + "export XDG_CONFIG_HOME=\"${XDG_CONFIG_HOME:-$HOME/.config}\"\n"
                         + "vncserver -kill :1 >/dev/null 2>&1 || true\n"
                         + "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1\n"
                         + "echo '[KaliBox] Desktop stopped.'\n",

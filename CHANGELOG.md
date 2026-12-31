@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Fixed `vncserver: Could not migrate /root/.vnc to /root/.config/tigervnc.` on Kali Rolling's TigerVNC: `kalibox-desktop` now migrates and removes legacy `~/.vnc`, writes `xstartup` under `~/.config/tigervnc/`, passes `-xstartup` explicitly, exports `XDG_CONFIG_HOME`, and avoids retrying on non-option errors.
+- Automatically refreshes `/usr/local/bin/kalibox-*` helper scripts on app/desktop start so existing installations pick up the fix without reinstalling.
+
 ## 0.1.0
 
 - Removed Windows NT user-mode kernel, Direct3D/OpenGL/Vulkan/WASAPI drivers, Windows shell, ESD unpacker, Linux/macOS host ports, website, and Windows test suites from PocketNT.
