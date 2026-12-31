@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Stabilized CI APK signing in `.github/workflows/build.yml`: reuses a cached `~/.android/debug.keystore` across runs (or `KALIBOX_KEYSTORE_BASE64` / `KALIBOX_KS_PASS` secrets if configured) so future builds install as in-place updates without package-conflict errors.
+
 ## 0.1.2
 
 - Fixed duplicate `apt` repository warnings (`sources.list` vs DEB822 `/etc/apt/sources.list.d/kali.sources`): `KaliEnv.ensureAptSources` now checks `sources.list.d/` and removes the duplicate line KaliBox previously wrote to `/etc/apt/sources.list`, automatically cleaning existing installs on launch.

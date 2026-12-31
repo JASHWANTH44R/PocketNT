@@ -27,6 +27,27 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "ndk;29.0.14206865" "build-tools;35.0.0" "platforms;android-36" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Check signing secret
+        id: signcfg
+        env:
+          HAS_SECRET: ${{ secrets.KALIBOX_KEYSTORE_BASE64 != '' }}
+        run: echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
+      - name: Cache debug keystore (for consistent in-place updates)
+        if: ${{ steps.signcfg.outputs.has_secret != 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: kalibox-debug-keystore-v1
+      - name: Restore signing keystore from secret (if configured)
+        if: ${{ steps.signcfg.outputs.has_secret == 'true' }}
+        env:
+          KS_B64: ${{ secrets.KALIBOX_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KALIBOX_KS_PASS }}
+        run: |
+          mkdir -p ~/.android
+          echo "$KS_B64" | base64 -d > ~/.android/kalibox-ci.jks
+          echo "KALIBOX_KEYSTORE=$HOME/.android/kalibox-ci.jks" >> "$GITHUB_ENV"
+          echo "KALIBOX_KS_PASS=${KS_PASS:-android}" >> "$GITHUB_ENV"
       - name: Build native ARM64 binaries (PRoot, extractor, PTY)
         run: ./scripts/build_native.sh
       - name: Build debug APK
