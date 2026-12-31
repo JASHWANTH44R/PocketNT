@@ -1,174 +1,60 @@
-<img src="site/static/icon.svg" width="96" height="96" alt="The PocketNT icon: the Android robot with a window in its body">
+# KaliBox
 
-# PocketNT
+**Run Kali Linux ARM64 on Android without root — terminal, metapackages, and graphical XFCE desktop powered by Termux PRoot.**
 
-**Run Windows programs on Android, and in beta on Linux and macOS: ARM64 natively, x64 and 32-bit x86 too.**
+KaliBox is a modified fork based on [PocketNT](https://github.com/everettjf/PocketNT) (GPL-3.0). All Windows NT kernel, driver, shell, Linux/macOS host, and Microsoft image download components have been removed and replaced with a non-root Kali NetHunter ARM64 container runtime.
 
-PocketNT is a user-mode NT kernel. It loads unmodified Windows programs and Microsoft's own DLLs
-into ordinary processes, where ARM64 code runs directly on the phone's CPU, and it answers the
-system calls they make. There is no virtual machine; only a Mac needs a small one, for the Linux below. Programs for Intel and AMD (x64 and 32-bit x86) run too: Windows 11 for Arm brings
-a translator for them, Prism, and PocketNT runs it.
+## Features
 
-[![Watch the video on YouTube: PocketNT 0.2.0 runs x64 Windows programs on a Pixel 10 Pro](site/static/images/video-x64.jpg)](https://youtu.be/5ws9RY33JBY)
+- **Official Kali NetHunter ARM64 rootfs installer** — download **Minimal** (~120 MB), **Nano** (~171 MB), or **Full** (~1.64 GB) directly from `kali.download` with live `SHA256SUMS` integrity verification, resumable HTTP downloads, pause/resume/cancel, or import a local `.tar.xz` / `.tar.gz` / `.tar` archive.
+- **Native ARM64 runtime (500 KB total, 16 KB ELF page aligned)** — cross-compiled with Android NDK API 29:
+  - `libproot.so` + `libproot-loader.so`: Termux PRoot `v5.1.107.107` with static `libtalloc` and `libandroid-shmem`.
+  - `libkaliextract.so`: streaming `tar` / `tar.gz` / `tar.xz` extractor (static `liblzma` + `zlib`) with path-traversal protection and progress reporting.
+  - `libkalibox_pty.so`: JNI POSIX pseudo-terminal helper.
+- **Multi-tab interactive terminal** — pure-Java VT100/ANSI/xterm-256color/24-bit truecolor renderer, alternate screen buffer (`vim`, `htop`, `nano`, `tmux`), 5,000-line scrollback, pinch-to-zoom, copy/paste context menu, and extra-keys bar (`Esc`, `Tab`, latched `Ctrl`/`Alt`/`Shift`, `^C`/`^D`/`^Z`/`^L`, arrows, `Home`/`End`/`PgUp`/`PgDn`, `F1`–`F12`, `Paste`).
+- **Built-in graphical desktop viewer (VNC)** — pure-Java RFB 3.8 client (`Raw`, `CopyRect`, `Hextile`, `Zlib`, clipboard sync) that launches Kali XFCE + TigerVNC on loopback (`127.0.0.1:5901`) with Touch and Trackpad modes, plus optional external viewer (`vnc://127.0.0.1:5901`) launch for NetHunter KeX / AVNC.
+- **Kali Tools & Packages manager** — one-tap install menus for desktop environments (`kali-desktop-xfce`, `lxqt`, `mate`, `kde`), core suites (`top10`, `default`, `headless`, `everything`), security categories (`web`, `passwords`, `exploitation`, `forensics`, `reverse-engineering`, `sniffing-spoofing`, `wireless`, etc.), PulseAudio loopback sound, Firefox ESR, and dev tools.
+- **Android integration** — foreground keep-alive service with WakeLock and notification actions, `/sdcard` bind mount toggle, Android Files app integration (`KaliDocuments` `DocumentsProvider`), fake `/proc` stubs for SELinux-restricted Android devices, login user (`root` or sudo user `kali`), shell choice (`bash`/`zsh`), GPU mode (`auto`/`llvmpipe`/`zink`), PRoot seccomp compatibility toggle, and environment repair.
 
-| | |
-| --- | --- |
-| **Android** | Phones and tablets, ARM64: [download the APK](https://github.com/everettjf/PocketNT/releases) |
-| **Linux** (beta) | Computers with ARM64 or x64, without a virtual machine: [download and use](docs/linux.md) |
-| **macOS** (beta) | Macs with an Apple chip: [download and use](docs/macos.md) |
+## Requirements & Limits
 
-**New in 0.5.2**: Direct3D 9, which most games from before 2010 use, on the phone's GPU; faster Direct3D 11 and OpenGL; the screen's own frame rate. 0.5.1 brought keyboards of several languages, windows that snap to the edges, and less memory for the desktop. 0.5.0 brought Linux and macOS, as a beta, and on every system fewer console programs and installers that end at random, sentences from input methods and password managers that keep their capitals and signs, and faster folders with many files. 0.3 brought OpenGL up to 3.3 on the phone's GPU, for games such as SuperTuxKart and Luanti, game controllers, x64 programs that start faster from the second time on, a keyboard with all the keys of a PC, sleep, the GPU in Task Manager, and many repairs. The [changelog](CHANGELOG.md) has all of it. The video above shows x64 programs, new in 0.2.0 (1:40). The first video shows the way
-[from the download of Windows to its desktop](https://youtu.be/SWrLO1bKi5s) (1:49):
+- **Android 10 (API 29) or newer**, `arm64-v8a` device.
+- **No root required.** Storage needed depends on edition (~1.5 GB for Minimal, ~2 GB for Nano, ~10 GB for Full; more if installing `kali-linux-default` or `kali-linux-everything`).
+- **Non-root kernel limits:** Android's unprivileged sandbox restricts raw Wi-Fi monitor mode, packet injection, raw kernel module loading, and direct USB wireless adapter passthrough. Use KaliBox only on systems and networks you are authorized to test.
 
-[<img src="site/static/images/video.jpg" width="320" alt="Watch the first video on YouTube: PocketNT 0.1.0, from the download of Windows to its programs">](https://youtu.be/SWrLO1bKi5s)
+## Build
 
-![Explorer on a Pixel 10 Pro](site/static/images/explorer.jpg)
+Requires Java 17+, Android SDK (`build-tools`, `platforms/android-36`), Android NDK (`29.0.14206865`), `cmake`, `curl`, `unzip`, `zip`, and Python 3. No Gradle required.
 
-| Start | Window switcher |
-| --- | --- |
-| ![The Start menu](site/static/images/start.jpg) | ![The window switcher over Task Manager](site/static/images/switcher.jpg) |
+```bash
+export ANDROID_HOME=/opt/android-sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
 
-| LibreOffice Calc, x64 | Audacity 4, x64 |
-| --- | --- |
-| ![LibreOffice Calc for x64 with a table and a chart](site/static/images/calc-x64.jpg) | ![Audacity 4 for x64 plays a track](site/static/images/audacity-x64.jpg) |
+./scripts/build_native.sh   # cross-compiles libproot.so, libproot-loader.so, libkaliextract.so, libkalibox_pty.so
+./scripts/build_apk.sh      # builds and signs build-apk/KaliBox.apk
+```
 
-![PowerShell on the desktop](site/static/images/powershell.jpg)
+For a release build:
 
-[Website](https://pocketnt.com) · [Software that runs](https://pocketnt.com/software) · [Discord](https://discord.gg/GJquA7AbEs) · [Telegram](https://t.me/pocketnt) · [Report a problem](https://github.com/everettjf/PocketNT/issues)
+```bash
+KALIBOX_RELEASE=1 ./scripts/build_apk.sh
+./scripts/sign_apk.sh /path/to/kalibox-release.jks
+```
 
-These pictures are from the app on a Pixel 10 Pro, with an English Windows. And on computers, in beta:
+## Architecture & Verification
 
-| Linux: the desktop on Ubuntu | macOS: SuperTuxKart on the Mac's GPU |
-| --- | --- |
-| ![The Windows desktop with File Explorer in a window on Ubuntu](site/static/images/linux.jpg) | ![SuperTuxKart for Windows in a window on a Mac](site/static/images/mac-game.jpg) |
+See [docs/architecture.md](docs/architecture.md). Run repository checks with:
 
-The desktop around the Mac's window is drawn.
+```bash
+python3 scripts/check_tree.py
+```
 
-## Status
+## License & Attribution
 
-PocketNT is young: 0.1.0 was its first public version, and many programs will not start yet.
+Licensed under [GPL-3.0](LICENSE). Originally based on [PocketNT](https://github.com/everettjf/PocketNT); per [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md), this fork uses a distinct name (**KaliBox**), launcher icon, and application ID (`io.github.jashwanth44r.kalibox`).
 
-It is tested on two phones, a Pixel 10 Pro and a Pixel 6, with Windows 11 Pro 26H2 (build 26300.10251),
-in English, Chinese, Japanese, German and Arabic. We have no others to try it on, so this is where
-[your report](https://github.com/everettjf/PocketNT/issues) helps most.
-
-| Area | Works today |
-| --- | --- |
-| Phone | Setup on the phone alone, with the download of Windows, in 19 languages; the app in 25, touch, programs as Android windows, the phone's files as a drive |
-| Computers (beta) | The desktop in a window, with sound, the GPU and the clipboard, and console programs in the terminal, on [Linux](docs/linux.md) and on [the Mac](docs/macos.md) |
-| Desktop | Icons, wallpaper, Recycle Bin, drag and drop, and a clipboard shared with Android |
-| Shell | PocketNT's own Start menu with search, taskbar, window switcher, notification area and notifications |
-| Folders | Explorer's windows: browse, copy, move, rename, delete, undo, properties, Control Panel |
-| Programs | Microsoft Edge, Firefox, Visual Studio Code, LibreOffice, Paint.NET, VLC, 7-Zip, Notepad++, Git, Node.js, Python and [more](docs/programs.md); Windows' own Notepad, Registry Editor and Task Manager |
-| x64 programs | Through Prism, with Direct3D 11 on the GPU and sound: LibreOffice, Audacity, Obsidian, qBittorrent, RetroArch, ScummVM, Chocolate Doom, MPC-HC, Notepad++, Node.js, Python and [more](docs/programs.md#for-x64) |
-| 32-bit programs (x86) | Through Prism too, with the 32-bit part of Windows: Firefox, 7-Zip, Notepad++, WinMerge, VLC, SumatraPDF and [more](docs/programs.md#for-x86-32-bit), and the many installers that are 32-bit programs |
-| Frameworks | .NET 10 and .NET Framework 4.8, with WinForms and WPF; PowerShell 5 and 7; Electron; web pages in programs (WebView2); management consoles such as Services and Event Viewer |
-| Installers | Windows Installer packages (MSI), with their entries in Start and in the list of programs |
-| Command line | `cmd.exe` and many of the System32 console tools, in a console window or over adb |
-| System | A user account that logs on, services, `lsass`, local RPC and COM, the phone's time zone |
-| Network | Sockets, DNS, HTTPS and `ping` |
-| Graphics | Direct3D 9, Direct3D 11 and OpenGL 3.3 on the phone's GPU through Vulkan; Direct2D, DirectWrite and DirectComposition; Direct3D 12 on the processor |
-| Sound | Programs play and record through Android's audio |
-
-PocketNT runs ARM64 programs, since 0.2.0 also x64 ones, and since 0.2.5 32-bit ones (x86), with them the installers of many
-64-bit programs. Where a program has an ARM64 version, take that: it starts faster. [Programs that work](docs/programs.md) says more.
-
-Not supported yet: Store and other packaged apps (the Windows 11 Start menu, taskbar and Settings are
-such apps), printing, AAC sound, and Windows' own firewall and task scheduler. The
-[roadmap](docs/roadmap.md) says what comes next and lists the known limits.
-
-**On security.** Programs run with the rights of the Android app that hosts them, and nothing more.
-Inside, PocketNT does not enforce Windows' own boundaries: file permissions, restricted tokens and app
-containers are kept but not checked. A browser's sandbox starts, but protects less than it does on
-Windows. Do not use PocketNT to open what you do not trust.
-
-## Install
-
-On a phone or tablet; for computers see [Linux](docs/linux.md) and [the Mac](docs/macos.md).
-
-You need an arm64 phone or tablet with Android 10 or later, about 14 GB of free space, and a license for Windows 11. No computer, no root.
-
-1. Download the APK from the [releases](https://github.com/everettjf/PocketNT/releases) and open it on the phone. [If Google Play Protect warns](docs/use.md#when-google-play-protect-warns).
-2. Choose the language of Windows, one of 19, and accept Microsoft's terms.
-3. Tap *Download and install*. The app contains no Windows files; it downloads Windows from Microsoft's server, 6.4 GB, checks it and installs it.
-
-[Install](docs/install.md) has the details, and what to do if it does not work.
-
-## Use
-
-A tap is a click, a long press a right click. One finger scrolls, two zoom. *Mouse* in the bar turns touches into a
-trackpad for a pointer drawn on the desktop, with a dock for its buttons and wheel. The keyboard appears when you tap
-where text goes. The button with three lines in the taskbar opens a menu with everything else: a window of its own for a program, the
-phone's storage as a drive, a report to copy when something fails.
-
-[Use](docs/use.md) goes through it, with files, displays, keyboards, and what the app asks of the network.
-
-## How it works
-
-![PocketNT's architecture, from top to bottom: unmodified programs; Windows' own DLLs; system calls, caught with seccomp; PocketNT with its kernel, drivers and shell; and below it Android, Linux (beta) or macOS (beta)](docs/images/architecture.svg)
-
-- **Loading.** PocketNT maps `ntdll.dll` and the program, sets up what Windows would, and lets
-  Microsoft's own loader do the rest.
-- **x64 programs.** Windows' DLLs have a second view for them, still ARM64 code, and only the program's own code goes through
-  Prism. PocketNT does for Prism what Windows' kernel does.
-- **System calls.** Each system call in Windows code raises a signal, and PocketNT serves the
-  call. It reads the call numbers from the DLLs at start, so it is not tied to one Windows build.
-- **Processes.** Every Windows process is a process of Android or Linux. Windows, registry changes and shared
-  kernel objects live in memory that all of them map.
-- **Memory.** The DLLs that programs have in common are in the phone's memory once.
-- **Shell.** The desktop's icons and folder windows are Microsoft's code. Start, the taskbar and
-  notifications are a small program of PocketNT's own.
-- **Graphics.** Microsoft's Direct3D runtime loads PocketNT's display driver, which draws with the
-  phone's Vulkan driver. Without a GPU, Microsoft's software renderer (WARP) takes over.
-- **Computers.** On Linux the same kernel runs as it does on Android. On a Mac it runs in a small Linux that PocketNT brings, and draws through Metal.
-
-[docs/architecture.md](docs/architecture.md) goes through each part.
-
-## Documentation
-
-Also on [pocketnt.com](https://pocketnt.com/docs/install), with a [blog](https://pocketnt.com/blog).
-
-- [Install](docs/install.md) and [use](docs/use.md), on a phone
-- [Linux](docs/linux.md) and [macOS](docs/macos.md), in beta
-- [Programs that work](docs/programs.md): what was tried, where to get it, how to install it; also as [a list to search](https://pocketnt.com/software)
-- [The Windows image](docs/windows-image.md): where to get it, which files work
-- [Architecture](docs/architecture.md): how each part works
-- [Hardware reporting](docs/hardware.md): what Windows programs are told about the phone's CPU, GPU and memory
-- [Development](docs/development.md): build, run from a shell, debug, test
-- [Roadmap](docs/roadmap.md): what is done, what comes next, known limits
-- [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
-
-## Clean room
-
-PocketNT is original work, written from public documentation, public structure layouts, and
-observation of what Windows programs ask for at run time. It contains no Microsoft code.
-
-## Thanks
-
-To [iDroid](https://github.com/tiann/iDroid), which runs iOS on Android. It showed that another system's programs can run
-natively on a phone, on a kernel made for them, and gave us the idea for PocketNT. The code here is our own.
-
-## License
-
-[GPL-3.0](LICENSE), with [additional terms](ADDITIONAL-TERMS.md) for the name and the icon. You may use, study, change and share PocketNT; what you distribute that is built on it has to be
-under the same license, with its source. The license covers PocketNT only. Windows and the programs you run have
-their own.
-
-### Name and icon
-
-Forks are welcome, under a name of their own. The license gives no right to the name PocketNT or to its icon, and the
-[additional terms](ADDITIONAL-TERMS.md), which belong to the license, say what a changed version that you publish has to do:
-
-- have a name of its own, not "PocketNT" with something added or a name like it, and an icon of its own. "Based on PocketNT" in the description is fine, and welcome;
-- have an application ID other than `com.pocketnt.app`: Android cannot install two apps with the same one, nor update one with the other;
-- say that it is a changed version, and what you changed, as the GPL requires.
-
-Please also let *Update* and *Report a problem* lead to your own repository (`Updates.java` and `Report.java`). Building PocketNT for
-yourself or for a pull request needs none of this. If your change would be useful to everybody, such as a translation, we would be glad to have it here.
-
-PocketNT is an independent project, not affiliated with or endorsed by Microsoft, Google, Apple or Canonical. Windows is a trademark of
-Microsoft, Android of Google, Mac and macOS of Apple, Ubuntu of Canonical, and Linux of Linus Torvalds.
-
-The Android robot in the icon is reproduced or modified from work created and shared by Google and used according to
-terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
+Native runtime components built from upstream source by `scripts/build_native.sh`:
+- [termux/proot](https://github.com/termux/proot) (GPL-2.0)
+- [talloc](https://talloc.samba.org/) (GPL-3.0 / LGPL-3.0)
+- [termux/libandroid-shmem](https://github.com/termux/libandroid-shmem) (BSD-3-Clause)
+- [xz / liblzma](https://github.com/tukaani-project/xz) (0BSD / Public Domain)

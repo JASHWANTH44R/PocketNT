@@ -1,16 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Apps" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <style name="Screen" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowSplashScreenBackground">@color/start_icon</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_start_panes</item>
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">@color/bar</item>
+        <item name="android:windowSplashScreenBackground">@color/start</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
-    <!-- Android's own start screen is only the colour that StartView goes on with. -->
-    <style name="App" parent="Apps">
+
+    <style name="App" parent="Screen">
+        <item name="android:windowBackground">@color/term_bg</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">@color/keys</item>
+    </style>
+
+    <style name="Fullscreen" parent="Screen">
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowSplashScreenBackground">@color/start</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nothing</item>
+        <item name="android:windowBackground">@color/term_bg</item>
     </style>
 </resources>

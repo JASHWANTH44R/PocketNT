@@ -1,19 +1,9 @@
 # Security
 
-## What to expect
+KaliBox runs Kali Linux inside Android's standard unprivileged app sandbox using PRoot. It has no root privileges beyond what you explicitly grant (such as All files access for `/sdcard`).
 
-Programs run with the rights of the Android app that hosts them, and nothing more: Android's own sandbox is the boundary.
-Inside it, PocketNT does not enforce Windows' boundaries. File permissions, restricted tokens and app containers are kept but
-not checked, and a browser's sandbox protects less than on Windows. If you give the app access to all files, every
-Windows program has it. Do not use PocketNT to open what you do not trust.
+- The built-in desktop helper launches TigerVNC bound to `127.0.0.1:5901` (`-localhost yes`). Use `kalibox-desktop --password` if you want a VNC password on loopback.
+- All official rootfs downloads are verified against `https://kali.download/nethunter-images/current/rootfs/SHA256SUMS` before extraction.
+- The streaming extractor rejects path-traversal (`..`) entries and masks setuid/setgid bits.
 
-## Reporting
-
-Please report privately, with *Report a vulnerability* on the repository's
-[Security page](https://github.com/everettjf/PocketNT/security), not in a public issue. Of interest are above all:
-
-- ways for a Windows program to get more than the app has;
-- ways for another Android app to run programs in PocketNT or to read its files without the user;
-- ways around the check of the downloaded Windows image.
-
-That PocketNT does not enforce a boundary listed above is known. Only the latest version gets fixes.
+Report vulnerabilities privately via GitHub Security Advisories on `JASHWANTH44R/PocketNT`.

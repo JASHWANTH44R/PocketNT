@@ -1,10 +1,11 @@
-What it changes, and why:
+## Summary
 
-Tested on (phone, language of Windows):
+- What changed and why
 
-For a fix: the log file that shows the problem, and one from after it (in the app: *Help and feedback* → *Report a problem*), or the
-issue that has them:
+## Verification
 
-- [ ] `scripts/test_device.sh` and `scripts/test_apps.sh` pass. GitHub runs the tests that need no phone by itself; those for the
-      GPU, sound and the network need yours
-- [ ] It follows the [clean room](https://github.com/everettjf/PocketNT/blob/main/CONTRIBUTING.md#the-clean-room) rules, and has no files of Windows
+- [ ] `python3 scripts/check_tree.py` passes
+- [ ] `bash -n scripts/*.sh` and `python3 -m compileall -q scripts` pass
+- [ ] `./scripts/build_apk.sh` builds and verifies `build-apk/KaliBox.apk`
+- [ ] Version name/code contain no digit `4` (see `AGENTS.md`)
+- [ ] If tested on a real Android phone (not an emulator), describe device model and Android version
