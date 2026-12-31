@@ -38,6 +38,7 @@ public final class MainActivity extends Activity implements TerminalSession.List
             return;
         }
         try {
+            KaliEnv.ensureAptSources(KaliEnv.rootfsDir(this));
             KaliEnv.installHelperScripts(this);
         } catch (Throwable ignored) { }
         requestNotificationsIfNeeded();

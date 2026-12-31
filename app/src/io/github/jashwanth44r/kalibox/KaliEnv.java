@@ -253,7 +253,7 @@ final class KaliEnv {
         writeFile(new File(root, "etc/hosts"),
                 "127.0.0.1 localhost kalibox\n::1 localhost ip6-localhost ip6-loopback\n", 0644);
         writeResolvConf(ctx, new File(root, "etc/resolv.conf"));
-        ensureAptSources(new File(root, "etc/apt/sources.list"));
+        ensureAptSources(root);
         ensureAndroidGroups(new File(root, "etc/group"));
         ensureDpkgProotConfig(new File(root, "etc/dpkg/dpkg.cfg.d/01-kalibox"));
         writeFakeProc(ctx);
@@ -283,14 +283,73 @@ final class KaliEnv {
         writeFile(target, sb.toString(), 0644);
     }
 
-    private static void ensureAptSources(File sources) throws IOException {
+    private static final String KALIBOX_APT_COMMENT = "# Official Kali Rolling repository";
+    private static final String KALIBOX_APT_LINE =
+            "deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware";
+
+    static void ensureAptSources(File root) throws IOException {
+        File sources = new File(root, "etc/apt/sources.list");
+        File sourcesD = new File(root, "etc/apt/sources.list.d");
+        boolean inDropIn = false;
+        File[] dropIns = sourcesD.listFiles();
+        if (dropIns != null) {
+            for (File f : dropIns) {
+                String n = f.getName();
+                if (!f.isFile() || (!n.endsWith(".sources") && !n.endsWith(".list"))) continue;
+                String text = readFile(f);
+                if (hasActiveKaliRolling(text, n.endsWith(".sources"))) {
+                    inDropIn = true;
+                    break;
+                }
+            }
+        }
+        if (inDropIn) {
+            if (!sources.isFile()) return;
+            String cur = readFile(sources);
+            if (!cur.contains(KALIBOX_APT_LINE)) return;
+            StringBuilder cleaned = new StringBuilder();
+            for (String line : cur.split("\n", -1)) {
+                String t = line.trim();
+                if (t.equals(KALIBOX_APT_COMMENT) || t.equals(KALIBOX_APT_LINE)) continue;
+                if (cleaned.length() > 0) cleaned.append('\n');
+                cleaned.append(line);
+            }
+            String out = cleaned.toString().trim();
+            writeFile(sources, out.isEmpty() ? "# Repositories are configured in /etc/apt/sources.list.d/\n" : out + "\n", 0644);
+            return;
+        }
         if (sources.isFile()) {
             String cur = readFile(sources);
-            if (cur.contains("kali-rolling") && !cur.trim().isEmpty()) return;
+            if (hasActiveKaliRolling(cur, false)) return;
         }
-        String content = "# Official Kali Rolling repository\n"
-                + "deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n";
+        String content = KALIBOX_APT_COMMENT + "\n" + KALIBOX_APT_LINE + "\n";
         writeFile(sources, content, 0644);
+    }
+
+    private static boolean hasActiveKaliRolling(String text, boolean deb822) {
+        if (deb822) {
+            boolean enabled = true;
+            boolean hasSuite = false;
+            for (String line : text.split("\n")) {
+                String t = line.trim();
+                if (t.isEmpty()) {
+                    if (enabled && hasSuite) return true;
+                    enabled = true;
+                    hasSuite = false;
+                    continue;
+                }
+                if (t.startsWith("#")) continue;
+                if (t.matches("(?i)^Enabled:\\s*no\\s*$")) enabled = false;
+                if (t.matches("(?i)^Suites:.*\\bkali-rolling\\b.*")) hasSuite = true;
+            }
+            return enabled && hasSuite;
+        }
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            if (t.startsWith("deb ") && t.contains("kali-rolling")) return true;
+        }
+        return false;
     }
 
     private static void ensureAndroidGroups(File groupFile) throws IOException {
@@ -419,9 +478,10 @@ final class KaliEnv {
 
         writeFile(new File(bin, "kalibox-audio"),
                 "#!/bin/sh\n"
+                        + "APT_LOCK='-o DPkg::Lock::Timeout=120'\n"
                         + "if ! command -v pulseaudio >/dev/null 2>&1; then\n"
                         + "  echo '[KaliBox] Installing PulseAudio...'\n"
-                        + "  apt-get update && apt-get install -y pulseaudio\n"
+                        + "  apt-get $APT_LOCK update && apt-get $APT_LOCK install -y pulseaudio\n"
                         + "fi\n"
                         + "pulseaudio --kill >/dev/null 2>&1 || true\n"
                         + "pulseaudio --start --exit-idle-time=-1 \\\n"
@@ -432,13 +492,24 @@ final class KaliEnv {
         writeFile(new File(bin, "kalibox-tools"),
                 "#!/bin/sh\n"
                         + "set -e\n"
+                        + "APT_OPTS='-o DPkg::Lock::Timeout=120'\n"
+                        + "warn_lock() {\n"
+                        + "  if command -v pgrep >/dev/null 2>&1 && pgrep -x 'apt|apt-get|dpkg' >/dev/null 2>&1; then\n"
+                        + "    echo '[KaliBox] Another apt/dpkg process is running; waiting up to 120s for the lock...'\n"
+                        + "  fi\n"
+                        + "}\n"
+                        + "run_install() {\n"
+                        + "  warn_lock\n"
+                        + "  apt-get $APT_OPTS update\n"
+                        + "  DEBIAN_FRONTEND=noninteractive apt-get $APT_OPTS install -y \"$@\"\n"
+                        + "}\n"
                         + "case \"${1:-help}\" in\n"
-                        + "  desktop)  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y kali-desktop-xfce tigervnc-standalone-server dbus-x11 xterm ;;\n"
-                        + "  top10)    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y kali-linux-top10 ;;\n"
-                        + "  default)  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y kali-linux-default ;;\n"
-                        + "  headless) apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y kali-linux-headless ;;\n"
-                        + "  everything) apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y kali-linux-everything ;;\n"
-                        + "  install)  shift; apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \"$@\" ;;\n"
+                        + "  desktop)    run_install kali-desktop-xfce tigervnc-standalone-server dbus-x11 xterm ;;\n"
+                        + "  top10)      run_install kali-linux-top10 ;;\n"
+                        + "  default)    run_install kali-linux-default ;;\n"
+                        + "  headless)   run_install kali-linux-headless ;;\n"
+                        + "  everything) run_install kali-linux-everything ;;\n"
+                        + "  install)    shift; run_install \"$@\" ;;\n"
                         + "  *) echo 'Usage: kalibox-tools {desktop|top10|default|headless|everything|install <pkg...>}' ;;\n"
                         + "esac\n",
                 0755);
@@ -447,10 +518,11 @@ final class KaliEnv {
                 "#!/bin/sh\n"
                         + "set -e\n"
                         + "USER_NAME=\"${1:-kali}\"\n"
+                        + "APT_OPTS='-o DPkg::Lock::Timeout=120'\n"
                         + "if id \"$USER_NAME\" >/dev/null 2>&1; then\n"
                         + "  echo \"[KaliBox] User '$USER_NAME' already exists.\"\n"
                         + "else\n"
-                        + "  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y sudo\n"
+                        + "  apt-get $APT_OPTS update && DEBIAN_FRONTEND=noninteractive apt-get $APT_OPTS install -y sudo\n"
                         + "  useradd -m -s /bin/bash -G sudo,aid_inet,aid_net_raw,aid_sdcard_rw \"$USER_NAME\" || useradd -m -s /bin/bash -G sudo \"$USER_NAME\"\n"
                         + "  echo \"$USER_NAME ALL=(ALL:ALL) NOPASSWD:ALL\" > \"/etc/sudoers.d/90-$USER_NAME\"\n"
                         + "  chmod 440 \"/etc/sudoers.d/90-$USER_NAME\"\n"

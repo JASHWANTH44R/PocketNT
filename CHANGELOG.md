@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Fixed duplicate `apt` repository warnings (`sources.list` vs DEB822 `/etc/apt/sources.list.d/kali.sources`): `KaliEnv.ensureAptSources` now checks `sources.list.d/` and removes the duplicate line KaliBox previously wrote to `/etc/apt/sources.list`, automatically cleaning existing installs on launch.
+- Added `-o DPkg::Lock::Timeout=120` and active-process notices to `kalibox-tools`, `kalibox-audio`, and `kalibox-setup-user` so concurrent `apt-get` runs wait cleanly instead of failing immediately on `/var/lib/dpkg/lock-frontend`.
+
 ## 0.1.1
 
 - Fixed `vncserver: Could not migrate /root/.vnc to /root/.config/tigervnc.` on Kali Rolling's TigerVNC: `kalibox-desktop` now migrates and removes legacy `~/.vnc`, writes `xstartup` under `~/.config/tigervnc/`, passes `-xstartup` explicitly, exports `XDG_CONFIG_HOME`, and avoids retrying on non-option errors.
