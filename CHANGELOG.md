@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Fixed black XFCE desktop / missing icons & panel under PRoot: `kalibox-desktop` now starts `Xtigervnc` with `-extension MIT-SHM`, disables `xfwm4` compositing (`use_compositing=false`, `vblank_mode=off`), clears stale session cache, ensures D-Bus `machine-id` and `gdk-pixbuf` loader cache exist, sets `GDK_BACKEND=x11`, `QT_X11_NO_MITSHM=1`, `LIBGL_ALWAYS_SOFTWARE=1`, and logs `startxfce4` output to `/tmp/kalibox-xstartup.log`.
+- Added a `Log` button to `DesktopActivity` toolbar to view/copy `xstartup` and TigerVNC logs directly.
+- Included `librsvg2-common` and `shared-mime-info` in `kalibox-tools desktop`.
+
 ## 0.1.3
 
 - Stabilized CI APK signing in `.github/workflows/build.yml`: reuses a cached `~/.android/debug.keystore` across runs (or `KALIBOX_KEYSTORE_BASE64` / `KALIBOX_KS_PASS` secrets if configured) so future builds install as in-place updates without package-conflict errors.

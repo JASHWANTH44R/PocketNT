@@ -11,19 +11,24 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /** Graphical Kali XFCE desktop viewer powered by built-in VncClient talking to 127.0.0.1:5901. */
@@ -83,12 +88,15 @@ public final class DesktopActivity extends Activity implements VncClient.Listene
         bar.addView(toolBtn(getString(R.string.desktop_fit), v -> desktopView.fitToScreen()),
                 new LinearLayout.LayoutParams(-2, barH));
         bar.addView(toolBtn("Ext", v -> openExternalViewer()), new LinearLayout.LayoutParams(-2, barH));
+        bar.addView(toolBtn("Log", v -> showDesktopLogs()), new LinearLayout.LayoutParams(-2, barH));
         bar.addView(toolBtn("Stop", v -> stopDesktopServer()), new LinearLayout.LayoutParams(-2, barH));
 
         statusBanner = new TextView(this);
         statusBanner.setText(R.string.desktop_starting);
         statusBanner.setTextColor(getColor(R.color.accent));
         statusBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusBanner.setSingleLine(true);
+        statusBanner.setEllipsize(TextUtils.TruncateAt.END);
         statusBanner.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         statusBanner.setPadding(dp(8), 0, dp(10), 0);
         bar.addView(statusBanner, new LinearLayout.LayoutParams(0, barH, 1));
@@ -126,7 +134,7 @@ public final class DesktopActivity extends Activity implements VncClient.Listene
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tv.setTypeface(null, Typeface.BOLD);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(9), 0, dp(9), 0);
+        tv.setPadding(dp(7), 0, dp(7), 0);
         tv.setOnClickListener(click);
         return tv;
     }
@@ -257,6 +265,115 @@ public final class DesktopActivity extends Activity implements VncClient.Listene
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("vnc://" + VNC_HOST + ":" + VNC_PORT)));
         } catch (Throwable t) {
             Toast.makeText(this, "No external VNC viewer installed (try NetHunter KeX or AVNC).", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showDesktopLogs() {
+        new Thread(() -> {
+            String text = buildDesktopLogs();
+            main.post(() -> {
+                if (destroyed || isFinishing()) return;
+                TextView tv = new TextView(this);
+                tv.setText(text);
+                tv.setTypeface(Typeface.MONOSPACE);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                tv.setTextIsSelectable(true);
+                int pad = dp(14);
+                tv.setPadding(pad, pad, pad, pad);
+                ScrollView sv = new ScrollView(this);
+                sv.addView(tv);
+                new AlertDialog.Builder(this)
+                        .setTitle("Desktop log")
+                        .setView(sv)
+                        .setPositiveButton(R.string.copy, (d, w) -> {
+                            ClipboardManager cm = getSystemService(ClipboardManager.class);
+                            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("KaliBox Desktop Log", text));
+                            Toast.makeText(this, R.string.report_copied, Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton(R.string.close, null)
+                        .show();
+            });
+        }, "kalibox-desktop-logs").start();
+    }
+
+    private String buildDesktopLogs() {
+        File root = KaliEnv.rootfsDir(this);
+        String user = KaliEnv.loginUser(this);
+        StringBuilder sb = new StringBuilder();
+        sb.append("KaliBox ").append(Updates.version(this))
+                .append(" (build ").append(Updates.build(this)).append(")")
+                .append(" user=").append(user)
+                .append(" geom=").append(KaliEnv.desktopGeometry(this)).append('\n');
+
+        File pixbufBase = new File(root, "usr/lib/aarch64-linux-gnu/gdk-pixbuf-2.0");
+        File cache = new File(pixbufBase, "2.10.0/loaders.cache");
+        sb.append("loaders.cache: ")
+                .append(cache.isFile() ? cache.length() + " bytes" : "missing")
+                .append('\n');
+        File loadersDir = new File(pixbufBase, "2.10.0/loaders");
+        boolean hasSvg = false;
+        File[] loaders = loadersDir.listFiles();
+        if (loaders != null) {
+            for (File f : loaders) {
+                if (f.getName().contains("svg") && f.getName().endsWith(".so")) {
+                    hasSvg = true;
+                    break;
+                }
+            }
+        }
+        sb.append("SVG pixbuf loader: ")
+                .append(hasSvg ? "present" : "missing (run: kalibox-tools install librsvg2-common shared-mime-info)")
+                .append("\n\n");
+
+        File xstartupLog = new File(root, "tmp/kalibox-xstartup.log");
+        sb.append("--- /tmp/kalibox-xstartup.log ---\n");
+        sb.append(xstartupLog.isFile() ? readTail(xstartupLog, 4096) : "(not found yet)");
+        sb.append("\n\n");
+
+        String home = "kali".equals(user) ? "home/kali" : "root";
+        File vncLog = findNewestLog(
+                new File(root, home + "/.config/tigervnc"),
+                new File(root, home + "/.vnc"),
+                new File(root, "root/.config/tigervnc"),
+                new File(root, "home/kali/.config/tigervnc"),
+                new File(root, "root/.vnc"),
+                new File(root, "home/kali/.vnc"));
+        sb.append("--- VNC server log ---\n");
+        if (vncLog != null) {
+            sb.append(vncLog.getName()).append('\n');
+            sb.append(readTail(vncLog, 4096));
+        } else {
+            sb.append("(none found)");
+        }
+        return sb.toString().trim();
+    }
+
+    private static File findNewestLog(File... dirs) {
+        File best = null;
+        for (File dir : dirs) {
+            if (!dir.isDirectory()) continue;
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                if (!f.isFile() || !f.getName().endsWith(".log")) continue;
+                if (best == null || f.lastModified() > best.lastModified()) best = f;
+            }
+        }
+        return best;
+    }
+
+    private static String readTail(File f, int maxBytes) {
+        try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+            long len = raf.length();
+            if (len == 0) return "(empty)";
+            long start = Math.max(0, len - maxBytes);
+            raf.seek(start);
+            byte[] buf = new byte[(int) (len - start)];
+            raf.readFully(buf);
+            String s = new String(buf, StandardCharsets.UTF_8).trim();
+            return start > 0 ? "...\n" + s : s;
+        } catch (Throwable t) {
+            return "(error reading log: " + t.getMessage() + ")";
         }
     }
 
